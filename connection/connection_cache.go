@@ -3,7 +3,7 @@ package connection
 import (
 	"context"
 	"fmt"
-	"github.com/dgraph-io/ristretto"
+	"github.com/dgraph-io/ristretto/v2"
 	"github.com/eko/gocache/lib/v4/cache"
 	"github.com/eko/gocache/lib/v4/store"
 	ristretto_store "github.com/eko/gocache/store/ristretto/v4"
@@ -16,12 +16,12 @@ import (
 type ConnectionCache struct {
 	connectionName  string
 	cache           *cache.Cache[any]
-	ristrettoCache  *ristretto.Cache
+	ristrettoCache  *ristretto.Cache[string, any]
 }
 
 func NewConnectionCache(connectionName string, maxCost int64) (*ConnectionCache, error) {
 
-	ristrettoCache, err := ristretto.NewCache(&ristretto.Config{
+	ristrettoCache, err := ristretto.NewCache(&ristretto.Config[string, any]{
 		NumCounters: 1000,
 		MaxCost:     maxCost,
 		BufferItems: 64,
@@ -29,7 +29,7 @@ func NewConnectionCache(connectionName string, maxCost int64) (*ConnectionCache,
 	if err != nil {
 		return nil, err
 	}
-	ristrettoStore := ristretto_store.NewRistretto(ristrettoCache)
+	ristrettoStore := ristretto_store.NewRistretto[string, any](ristrettoCache)
 	connectionCacheStore := cache.New[any](ristrettoStore)
 
 	cache := &ConnectionCache{
