@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+
+	"github.com/sethvargo/go-retry"
 )
 
 // retryNamedHydrate converts retryConfig.MaxAttempts (int64) to a uint64
@@ -48,5 +51,58 @@ func TestRetryNamedHydrateNegativeMaxAttemptsUsesDefault(t *testing.T) {
 	const expectedAttempts = 11
 	if attempts != expectedAttempts {
 		t.Fatalf("expected retryNamedHydrate to fall back to the default of 10 retries for a negative MaxAttempts (%d calls), got %d attempts", expectedAttempts, attempts)
+	}
+}
+
+// RetryConfig.MaxDuration (seconds) stops further retries once it has passed, but must not cancel
+// a hydrate call that is still running (go-retry v0.7.0 dropped WithMaxDuration for a context timeout,
+// which would).
+func TestWithMaxDurationStopsRetryingAfterTimeout(t *testing.T) {
+	backoff := withMaxDuration(50*time.Millisecond, retry.NewConstant(time.Hour))
+
+	wait, stop := backoff(0)
+	if stop {
+		t.Fatal("expected the first retry to be allowed")
+	}
+	if wait <= 0 || wait > 50*time.Millisecond {
+		t.Fatalf("expected the wait to be capped at the time remaining (<= 50ms), got %s", wait)
+	}
+
+	time.Sleep(60 * time.Millisecond)
+	if _, stop = backoff(1); !stop {
+		t.Fatal("expected retrying to stop once the max duration has passed")
+	}
+}
+
+func TestRetryNamedHydrateMaxDurationDoesNotCancelCallInFlight(t *testing.T) {
+	d := &QueryData{Table: &Table{Name: "t", Plugin: &Plugin{Name: "p"}}}
+
+	calls := 0
+	hydrate := newNamedHydrateFunc(func(ctx context.Context, d *QueryData, h *HydrateData) (interface{}, error) {
+		calls++
+		// outlasts the 1 second max duration; the call must still finish with a live context
+		time.Sleep(1100 * time.Millisecond)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("transient error")
+	})
+
+	retryConfig := &RetryConfig{
+		MaxAttempts:      10,
+		BackoffAlgorithm: "Constant",
+		RetryInterval:    1,
+		MaxDuration:      1, // seconds
+		ShouldRetryErrorFunc: func(context.Context, *QueryData, *HydrateData, error) bool {
+			return true
+		},
+	}
+
+	_, err := retryNamedHydrate(context.Background(), d, &HydrateData{}, hydrate, retryConfig)
+	if calls != 1 {
+		t.Fatalf("expected the call to run once and no retry after the max duration, got %d calls", calls)
+	}
+	if err == nil || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected the hydrate error, not a context error, got %v", err)
 	}
 }

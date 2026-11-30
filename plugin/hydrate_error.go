@@ -102,10 +102,35 @@ func getBackoff(retryConfig *RetryConfig) (retry.Backoff, error) {
 		backoff = retry.WithCappedDuration(time.Duration(cappedDurationMs)*time.Millisecond, backoff)
 	}
 	if maxDurationMs != 0 {
-		backoff = retry.WithMaxDuration(time.Duration(maxDurationMs)*time.Second, backoff)
+		backoff = withMaxDuration(time.Duration(maxDurationMs)*time.Second, backoff)
 	}
 
 	return backoff, nil
+}
+
+// withMaxDuration stops retrying once timeout has passed since it was called, and shortens the
+// last wait so it does not run past the deadline. go-retry removed its own WithMaxDuration in v0.7.0
+// in favour of a context timeout, but a context timeout would also cancel a hydrate call that is
+// still running. This keeps the earlier behaviour: only the retrying is cut off, never a call in flight.
+func withMaxDuration(timeout time.Duration, next retry.Backoff) retry.Backoff {
+	start := time.Now()
+
+	return func(attempt uint64) (time.Duration, bool) {
+		remaining := timeout - time.Since(start)
+		if remaining <= 0 {
+			return 0, true
+		}
+
+		wait, stop := next(attempt)
+		if stop {
+			return 0, true
+		}
+
+		if wait <= 0 || wait > remaining {
+			wait = remaining
+		}
+		return wait, false
+	}
 }
 
 // WrapHydrate is a higher order function which returns a [HydrateFunc] that handles Ignorable errors.
