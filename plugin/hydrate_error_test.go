@@ -115,11 +115,12 @@ func TestGetBackoffFibonacciSequence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []time.Duration{100, 200, 300, 500, 800, 1300}
-	for attempt, ms := range want {
+	wantMs := []int{100, 200, 300, 500, 800, 1300}
+	for attempt, ms := range wantMs {
+		want := time.Duration(ms) * time.Millisecond
 		got, stop := backoff(uint64(attempt))
-		if stop || got != ms*time.Millisecond {
-			t.Fatalf("attempt %d: expected %s, got %s (stop %v)", attempt, ms*time.Millisecond, got, stop)
+		if stop || got != want {
+			t.Fatalf("attempt %d: expected %s, got %s (stop %v)", attempt, want, got, stop)
 		}
 	}
 }
