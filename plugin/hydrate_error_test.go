@@ -58,17 +58,17 @@ func TestRetryNamedHydrateNegativeMaxAttemptsUsesDefault(t *testing.T) {
 // a hydrate call that is still running (go-retry v0.7.0 dropped WithMaxDuration for a context timeout,
 // which would).
 func TestWithMaxDurationStopsRetryingAfterTimeout(t *testing.T) {
-	backoff := withMaxDuration(50*time.Millisecond, retry.NewConstant(time.Hour))
+	backoff := withMaxDuration(time.Second, retry.NewConstant(time.Hour))
 
 	wait, stop := backoff(0)
 	if stop {
 		t.Fatal("expected the first retry to be allowed")
 	}
-	if wait <= 0 || wait > 50*time.Millisecond {
-		t.Fatalf("expected the wait to be capped at the time remaining (<= 50ms), got %s", wait)
+	if wait <= 0 || wait > time.Second {
+		t.Fatalf("expected the wait to be capped at the time remaining (<= 1s), got %s", wait)
 	}
 
-	time.Sleep(60 * time.Millisecond)
+	time.Sleep(1100 * time.Millisecond)
 	if _, stop = backoff(1); !stop {
 		t.Fatal("expected retrying to stop once the max duration has passed")
 	}
@@ -104,5 +104,22 @@ func TestRetryNamedHydrateMaxDurationDoesNotCancelCallInFlight(t *testing.T) {
 	}
 	if err == nil || errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected the hydrate error, not a context error, got %v", err)
+	}
+}
+
+// go-retry v0.6.0 changed NewFibonacci from 1, 2, 3, 5 to 1, 1, 2, 3 times the interval. The SDK
+// keeps the earlier waits, so the default retry window does not shrink.
+func TestGetBackoffFibonacciSequence(t *testing.T) {
+	backoff, err := getBackoff(&RetryConfig{BackoffAlgorithm: "Fibonacci", RetryInterval: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []time.Duration{100, 200, 300, 500, 800, 1300}
+	for attempt, ms := range want {
+		got, stop := backoff(uint64(attempt))
+		if stop || got != ms*time.Millisecond {
+			t.Fatalf("attempt %d: expected %s, got %s (stop %v)", attempt, ms*time.Millisecond, got, stop)
+		}
 	}
 }

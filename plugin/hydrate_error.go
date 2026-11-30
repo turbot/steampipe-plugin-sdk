@@ -87,7 +87,10 @@ func getBackoff(retryConfig *RetryConfig) (retry.Backoff, error) {
 	retryInterval := time.Duration(retryIntervalMs) * time.Millisecond
 	switch backoffAlgorithm {
 	case "Fibonacci":
-		backoff = retry.NewFibonacci(retryInterval)
+		// go-retry v0.6.0 changed the sequence from 1, 2, 3, 5 to 1, 1, 2, 3 times the interval. Skip the
+		// extra first step so plugins keep the same waits (and the same total retry window) as before.
+		fibonacci := retry.NewFibonacci(retryInterval)
+		backoff = func(attempt uint64) (time.Duration, bool) { return fibonacci(attempt + 1) }
 	case "Exponential":
 		backoff = retry.NewExponential(retryInterval)
 	case "Constant":
