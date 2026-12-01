@@ -1,0 +1,22 @@
+# How Shipyard releases the Steampipe plugin SDK. It is a Go library: merging the approved release PR makes the tag, and the tag
+# is the publish, since the Go proxy serves a version once its tag exists.
+kind: go-library
+product: Steampipe Plugin SDK
+# The first is the main consumer, built against each release candidate.
+consumers:
+  - turbot/steampipe-plugin-aws
+ask:
+  channel: "C03DTNDLQGP"
+notShipped:
+  - .claude/
+  - .github/
+  - design/
+  - docs/
+  - "**/*_test.go"
+  - CLAUDE.md
+  - README.md
+  - Makefile
+  - .golangci.yml
+  - .gitleaksignore
+notes:
+  internalTerms: ["turbot-ops", "clitesting", "SPIPETOOLS"]
