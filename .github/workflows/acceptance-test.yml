@@ -1,7 +1,7 @@
 name: Steampipe plugin SDK acceptance tests
 on:
   pull_request:
-  # The release PR's record runs this workflow by name (release-pr.yml).
+  # Shipyard's release record runs this workflow by hand on a release PR into `main`: it holds the `ci` job.
   workflow_dispatch:
 
 permissions:
