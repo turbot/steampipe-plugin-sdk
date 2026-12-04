@@ -6,23 +6,3 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-
-  - package-ecosystem: "gomod"
-    directory: "/"
-    schedule:
-      # check every week
-      interval: "weekly"
-      # on monday
-      day: "monday"
-      # at 2:01 am
-      time: "02:01"
-    commit-message:
-      prefix: "[Dependabot]"
-      include: "scope"
-    pull-request-branch-name:
-      separator: "-"
-    assignees:
-      - "binaek"
-      - "kaidaguerre"
-    labels:
-      - "dependencies"
