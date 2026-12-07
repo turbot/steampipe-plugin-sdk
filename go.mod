@@ -12,7 +12,7 @@ require (
 	github.com/hashicorp/go-version v1.9.0
 	github.com/hashicorp/hcl/v2 v2.25.0
 	github.com/iancoleman/strcase v0.3.0
-	github.com/sethvargo/go-retry v0.2.4
+	github.com/sethvargo/go-retry v0.5.0
 	github.com/stevenle/topsort v0.2.0
 	github.com/turbot/go-kit v1.3.1
 	github.com/zclconf/go-cty v1.20.0
