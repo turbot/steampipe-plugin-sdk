@@ -1,3 +1,10 @@
+## [6.3.1] - 2026-12-08
+
+- Bump github.com/hashicorp/hcl/v2 from 2.20.1 to 2.25.0. (#1044)
+- Bump github.com/eko/gocache/store/ristretto/v4 from 4.2.1 to 4.3.8. (#1045)
+- Bump google.golang.org/grpc from 1.84.0 to 1.85.0. (#1047)
+- Go module dependencies are updated to their newest patch and minor releases, including OpenTelemetry 1.48 and ristretto 2.4. No SDK API changes. (#1058)
+
 ## [6.3.0] - 2026-11-24
 
 ### What's new
