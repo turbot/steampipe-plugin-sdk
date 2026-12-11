@@ -1,4 +1,4 @@
-name: Steampipe plugin SDK acceptance tests
+name: Steampipe plugin SDK PR test
 on:
   pull_request:
   # Shipyard's release record runs this workflow by hand on a release PR into `main`: it holds the `ci` job (and `test-pr`).
