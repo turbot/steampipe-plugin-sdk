@@ -1,7 +1,7 @@
-name: Steampipe plugin SDK acceptance tests
+name: Steampipe plugin SDK PR test
 on:
   pull_request:
-  # Shipyard's release record runs this workflow by hand on a release PR into `main`: it holds the `ci` job.
+  # Shipyard's release record runs this workflow by hand on a release PR into `main`: it holds the `ci` job (and `test-pr`).
   workflow_dispatch:
 
 permissions:
@@ -101,23 +101,43 @@ jobs:
           chmod +x /home/runner/work/steampipe-plugin-sdk/steampipe-plugin-sdk/steampipe-plugin-chaos/tests/acceptance/run.sh
           /home/runner/work/steampipe-plugin-sdk/steampipe-plugin-sdk/steampipe-plugin-chaos/tests/acceptance/run.sh
 
-  # The check develop requires: it needs every test job above, so a repo that adds, renames or splits a test job never changes the rule.
-  ci:
-    name: ci
+  # The PR test, and the check develop will require. It fails when any job it needs failed or was cancelled. A test job added to
+  # this file later holds the PR by being added to the needs list below.
+  test-pr:
+    name: test-pr
     needs: [sdkUnitTests, buildChaosPlugin]
     # Always runs, so a failed or cancelled job needed above fails it instead of leaving it skipped.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Check every job this gates
+      - name: Check the jobs this needs
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
+          set -euo pipefail
           # A job skipped on purpose is fine; anything but success or skipped fails.
           bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
           if [ -n "$bad" ]; then
-            echo "::error title=ci::A job this gates did not pass"
+            echo "::error title=test-pr::A job this gates did not pass"
             echo "$bad"
             exit 1
           fi
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+
+  # The check develop requires today (and Shipyard's release record reads). It takes test-pr's result, so both checks post the
+  # same result. A later issue drops it once the develop rule requires test-pr.
+  ci:
+    name: ci
+    needs: [test-pr]
+    # Always runs, so a failed or cancelled test-pr fails it instead of leaving it skipped.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Take test-pr's result
+        env:
+          RESULT: ${{ needs.test-pr.result }}
+        run: |
+          echo "test-pr: $RESULT"
+          if [ "$RESULT" != "success" ]; then
+            echo "::error title=ci::test-pr did not pass"
+            exit 1
+          fi

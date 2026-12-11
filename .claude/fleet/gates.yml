@@ -3,8 +3,8 @@
 # Left out on purpose:
 # - golangci-lint: CI pins v2.10.1, and v2.15.0 (which loads Go 1.27) reports four findings on
 #   develop (govet inline, nolintlint, staticcheck SA1019).
-# - The acceptance job: it builds steampipe against this checkout and installs the chaos plugin
-#   into the machine's own steampipe install (see never_run). CI runs it.
+# - The chaos acceptance job of .github/workflows/test-pr.yml: it builds steampipe against this checkout and installs the chaos plugin
+#   into the machine's own steampipe install (see never_run). CI runs it. `make test-pr` runs the rest of that workflow's checks.
 
 ci_is_proof: false
 
