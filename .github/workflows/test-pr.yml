@@ -101,19 +101,26 @@ jobs:
           chmod +x /home/runner/work/steampipe-plugin-sdk/steampipe-plugin-sdk/steampipe-plugin-chaos/tests/acceptance/run.sh
           /home/runner/work/steampipe-plugin-sdk/steampipe-plugin-sdk/steampipe-plugin-chaos/tests/acceptance/run.sh
 
-  # The PR test: it needs every test job above, so the branch rule never changes when a test job is added, renamed or split.
-  # Add a new test job to the `needs` of this job and of `ci` below, and its failure holds the PR.
+  # The PR test, and the check develop will require. It waits for every other job of this run and fails when any of them failed
+  # or was cancelled, so a test job added to this file later holds the PR through test-pr with no other change.
   test-pr:
     name: test-pr
+    # The jobs this one waits for first. A job that needs one of these may be added here too: the run's job list below
+    # also covers jobs not named here.
     needs: [sdkUnitTests, buildChaosPlugin]
     # Always runs, so a failed or cancelled job needed above fails it instead of leaving it skipped.
     if: ${{ always() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
     steps:
-      - name: Check every job this gates
+      - name: Check every job of this run
         env:
+          GH_TOKEN: ${{ github.token }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
+          set -euo pipefail
           # A job skipped on purpose is fine; anything but success or skipped fails.
           bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
           if [ -n "$bad" ]; then
@@ -121,24 +128,47 @@ jobs:
             echo "$bad"
             exit 1
           fi
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-
-  # The check develop requires today (and Shipyard's release record reads): the same result as test-pr, kept until the develop
-  # rule requires test-pr and a later issue drops this job. Keep its needs and steps the same as test-pr's.
-  ci:
-    name: ci
-    needs: [sdkUnitTests, buildChaosPlugin]
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check every job this gates
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
+          # Every other job of this run, listed from the Actions API, so a test job added later is held without being listed above.
+          deadline=$((SECONDS + 4800))
+          while true; do
+            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name != "test-pr" and .name != "ci") | [.name, .status, (.conclusion // "")] | @tsv')
+            if [ -z "$jobs" ]; then
+              echo "::error title=test-pr::The run's job list came back empty"
+              exit 1
+            fi
+            open=$(echo "$jobs" | awk -F'\t' '$2 != "completed" {print $1}')
+            [ -z "$open" ] && break
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error title=test-pr::A job of this run did not finish"
+              echo "$open"
+              exit 1
+            fi
+            sleep 20
+          done
+          bad=$(echo "$jobs" | awk -F'\t' '$3 != "success" && $3 != "skipped" {print $1 ": " $3}')
           if [ -n "$bad" ]; then
-            echo "::error title=ci::A job this gates did not pass"
+            echo "::error title=test-pr::A job of this run did not pass"
             echo "$bad"
             exit 1
           fi
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$jobs"
+
+  # The check develop requires today (and Shipyard's release record reads). It takes test-pr's result, so both checks post the
+  # same result. A later issue drops it once the develop rule requires test-pr.
+  ci:
+    name: ci
+    needs: [test-pr]
+    # Always runs, so a failed or cancelled test-pr fails it instead of leaving it skipped.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Take test-pr's result
+        env:
+          RESULT: ${{ needs.test-pr.result }}
+        run: |
+          echo "test-pr: $RESULT"
+          if [ "$RESULT" != "success" ]; then
+            echo "::error title=ci::test-pr did not pass"
+            exit 1
+          fi
