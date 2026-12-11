@@ -1,7 +1,7 @@
 name: Steampipe plugin SDK acceptance tests
 on:
   pull_request:
-  # Shipyard's release record runs this workflow by hand on a release PR into `main`: it holds the `ci` job.
+  # Shipyard's release record runs this workflow by hand on a release PR into `main`: it holds the `ci` job (and `test-pr`).
   workflow_dispatch:
 
 permissions:
@@ -101,9 +101,10 @@ jobs:
           chmod +x /home/runner/work/steampipe-plugin-sdk/steampipe-plugin-sdk/steampipe-plugin-chaos/tests/acceptance/run.sh
           /home/runner/work/steampipe-plugin-sdk/steampipe-plugin-sdk/steampipe-plugin-chaos/tests/acceptance/run.sh
 
-  # The check develop requires: it needs every test job above, so a repo that adds, renames or splits a test job never changes the rule.
-  ci:
-    name: ci
+  # The PR test: it needs every test job above, so the branch rule never changes when a test job is added, renamed or split.
+  # Add a new test job to the `needs` of this job and of `ci` below, and its failure holds the PR.
+  test-pr:
+    name: test-pr
     needs: [sdkUnitTests, buildChaosPlugin]
     # Always runs, so a failed or cancelled job needed above fails it instead of leaving it skipped.
     if: ${{ always() }}
@@ -114,6 +115,26 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           # A job skipped on purpose is fine; anything but success or skipped fails.
+          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
+          if [ -n "$bad" ]; then
+            echo "::error title=test-pr::A job this gates did not pass"
+            echo "$bad"
+            exit 1
+          fi
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+
+  # The check develop requires today (and Shipyard's release record reads): the same result as test-pr, kept until the develop
+  # rule requires test-pr and a later issue drops this job. Keep its needs and steps the same as test-pr's.
+  ci:
+    name: ci
+    needs: [sdkUnitTests, buildChaosPlugin]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every job this gates
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
           bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
           if [ -n "$bad" ]; then
             echo "::error title=ci::A job this gates did not pass"
