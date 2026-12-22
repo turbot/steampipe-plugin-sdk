@@ -1,3 +1,9 @@
+## [6.3.2] - 2026-12-22
+
+### Security
+
+- Updates the `golang.org/x/net` dependency to v0.64.0, which fixes two CPU-exhaustion advisories (CVE-2026-97044, CVE-2026-97047) in the IDNA and HTTP trailer handling the SDK's gRPC transport builds on. (#1076)
+
 ## [6.3.0] - 2026-11-24
 
 ### What's new
