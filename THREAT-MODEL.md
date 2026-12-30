@@ -63,9 +63,7 @@ Config text arrives as a string in `proto.ConnectionConfig` and is parsed with H
 
 - **Who sets the source:** whoever writes the connection config, not a database user. The SDK treats that person as able to read any file the plugin process can read, unless the host narrows it.
 - **Control for local paths:** `STEAMPIPE_SDK_PERMITTED_ROOT_PATHS` is a comma-separated list of absolute folders. When it is set, a local source outside every listed root is refused and `GetFiles` returns no files. Relative roots are ignored with a warning. When the variable is unset or empty, every local path is allowed.
-- **Limits of that control:** the check is a lexical one on the path (`filepath.Rel`), so it does not resolve symlinks. A link inside a permitted root that points outside it is followed. The roots apply only to a source that resolves as a local path. Anything else goes to go-getter without the check, and is written inside the temp folder.
-- **`file::` is such a source.** A source written as `file::/some/folder//*` does not resolve as a local path, so it reaches go-getter's file getter, which links the folder into the temp folder. The permitted roots do not stop it, so they do not confine a config author who can write that form to the files the plugin process can read.
-- **Residual risk:** a remote source makes the plugin host connect out to an address chosen by whoever writes the config, which is a server-side request forgery surface in any deployment where that person is less trusted than the host. Keep `go-getter` up to date. The permitted roots narrow the plain local-path form only, so wherever the config author is less trusted than the machine's owner, the host must restrict who can write connection config, or run the plugin with the file and network access that author is meant to have.
+- **Residual risk:** a remote source makes the plugin host connect out to an address chosen by whoever writes the config, which is a server-side request forgery surface in any deployment where that person is less trusted than the host. Keep `go-getter` up to date. Wherever the config author is less trusted than the machine's owner, the host must restrict who can write connection config, or run the plugin with the file and network access that author is meant to have.
 
 ### 6. The opt-in pprof listener
 
@@ -89,6 +87,8 @@ With `STEAMPIPE_OTEL_LEVEL` set to `trace`, `metrics` or `all`, `telemetry.Init`
 - **Secrets:** the release workflow hands `RELEASE_APP_PRIVATE_KEY`, `SHIPYARD_SLACK_BOT_TOKEN`, `RELEASE_SIGNING_KEY` and `RELEASE_SIGNING_PASSPHRASE` to the shared router. They are never given to `test-pr.yml`, which a fork's pull request can trigger.
 - **Controls in place:** the `release` job skips a push or a manual run started by a bot, other than the named release actors. `.github/` has a `CODEOWNERS` entry that sends any change to it to the release approvers. Nothing is tagged by hand: merging the approved release pull request into `main` makes the tag, and the tag is the publish.
 - **Residual risk:** a change to the shared workflows, or to the release approvers' group, changes what runs with the secrets. The tag is a publish and cannot be taken back once the Go proxy has served it. The `test-pr` chaos job checks out `turbot/steampipe` at `develop` and installs a plugin from the registry, and runs both in a job with no secrets.
+
+Weaknesses still open are tracked privately and are not listed here.
 
 ## Controls a change must keep
 
